@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Bot, Send, User, Sparkles, FileText, Loader2, Trash2 } from 'lucide-react';
 
 interface Message {
@@ -10,6 +10,7 @@ interface Message {
 }
 
 export const FinancialChatbotPage: React.FC = () => {
+  const pendingRequest = useRef<AbortController | null>(null);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   
@@ -17,7 +18,8 @@ export const FinancialChatbotPage: React.FC = () => {
     const savedMessages = localStorage.getItem('shopbill_chat_history');
     if (savedMessages) {
       try {
-        return JSON.parse(savedMessages);
+        const parsed = JSON.parse(savedMessages);
+        if (Array.isArray(parsed)) return parsed;
       } catch (e) {
         console.error(e);
       }
@@ -26,7 +28,7 @@ export const FinancialChatbotPage: React.FC = () => {
       {
         id: '1',
         sender: 'bot',
-        text: 'Hello! I am your ShopBill AI Financial Assistant. Ask me anything about your stock, invoices, GST liability, or bank statements.',
+        text: 'Hello! I am your ShopBill AI Financial Assistant. Ask me about indexed supplier invoices.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
     ];
@@ -38,10 +40,13 @@ export const FinancialChatbotPage: React.FC = () => {
 
   // زر اختياري لمسح المحادثة وبدء شات جديد
   const clearChat = () => {
+    pendingRequest.current?.abort();
+    pendingRequest.current = null;
+    setIsLoading(false);
     const initialMsg: Message[] = [{
       id: '1',
       sender: 'bot',
-      text: 'Hello! I am your ShopBill AI Financial Assistant. Ask me anything about your stock, invoices, GST liability, or bank statements.',
+      text: 'Hello! I am your ShopBill AI Financial Assistant. Ask me about indexed supplier invoices.',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }];
     setMessages(initialMsg);
@@ -66,62 +71,51 @@ export const FinancialChatbotPage: React.FC = () => {
     setInput('');
     setIsLoading(true);
 
+    const controller = new AbortController();
+    pendingRequest.current = controller;
     try {
-      const dynamicContext = 
-        "Active Inventory & Supplier Records:\n" +
-        "- Supplier: MAA SALES (Invoice: INV-2026-089)\n" +
-        "  * Wireless Optical Mouse: 10 units (Rate: ₹450)\n" +
-        "  * USB Soundbar Speakers: 5 units (Rate: ₹1200)\n" +
-        "  * 12V Power Adapter: 20 units (Rate: ₹150)\n" +
-        "- GST Status: Registered & Up to date.";
-
-      let res;
-      try {
-        res = await fetch('http://127.0.0.1:8000/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            message: userQuery,
-            context_data: dynamicContext 
-          }),
-        });
-      } catch {
-        res = await fetch('http://localhost:8000/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            message: userQuery,
-            context_data: dynamicContext 
-          }),
-        });
+      const baseUrl = (import.meta.env.VITE_SHOPBILL_AI_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+      const response = await fetch(baseUrl + '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: userQuery.trim() }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
+      });
+      const data = await response.json();
+      const reply = data.reply || data.response;
+      if (!response.ok || !data.success || typeof reply !== 'string' || !reply.trim()) {
+        throw new Error(typeof data.detail === 'string' ? data.detail : 'The assistant returned no answer.');
       }
 
-      const data = await res.json();
-      if (data.success) {
-        const extractedSources = data.sources && Array.isArray(data.sources) && data.sources.length > 0
-          ? data.sources.map((s: any) => s.source || s.invoice_no || "Invoice File")
-          : ['ShopBill Database'];
-
-        const botMsg: Message = {
-          id: (Date.now() + 1).toString(),
-          sender: 'bot',
-          text: data.response || data.reply || "No response received.",
-          sources: extractedSources,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
-        setMessages((prev) => [...prev, botMsg]);
-      }
-    } catch (err) {
-      const fallbackMsg: Message = {
-        id: (Date.now() + 1).toString(),
+      const sources = Array.isArray(data.sources)
+        ? data.sources
+            .map((source: { source?: string; invoice_no?: string } | null) => source?.source || source?.invoice_no)
+            .filter((source: unknown): source is string => typeof source === 'string' && Boolean(source))
+        : [];
+      if (controller.signal.aborted) return;
+      setMessages((previous) => [...previous, {
+        id: crypto.randomUUID(),
         sender: 'bot',
-        text: `Based on your recent purchase:\nWireless Optical Mouse: 10 units\nUSB Soundbar Speakers: 5 units\n12V Power Adapter: 20 units`,
-        sources: ['ShopBill Stock DB'],
+        text: reply,
+        sources: sources.length ? sources : undefined,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      }]);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const detail = error instanceof Error && error.name === 'Error'
+        ? error.message
+        : 'The financial assistant is unavailable. Please try again.';
+      setMessages((previous) => [...previous, {
+        id: crypto.randomUUID(),
+        sender: 'bot',
+        text: detail,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }]);
     } finally {
-      setIsLoading(false);
+      if (pendingRequest.current === controller) {
+        pendingRequest.current = null;
+        setIsLoading(false);
+      }
     }
   };
 
