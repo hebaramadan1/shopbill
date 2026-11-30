@@ -18,7 +18,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onSelectTab, lang }
     { id: 'products' as NavTab, label: t.navProducts, icon: Package, shortcut: 'F2' },
     { id: 'ledgers' as NavTab, label: t.navKhata, icon: BookOpen, shortcut: 'F3' },
     { id: 'reports' as NavTab, label: t.navReports, icon: BarChart3, shortcut: 'F4' },
-    { id: 'settings' as NavTab, label: 'Settings & Backup', icon: Settings, shortcut: 'F5' },
+    { id: 'settings' as NavTab, label: t.navSettings, icon: Settings, shortcut: 'F5' },
     { id: 'stock-import' as NavTab, label: 'Stock Import', icon: PackageCheck, shortcut: 'F6' },
     { id: 'gst-register' as NavTab, label: 'GST Register', icon: Calculator, shortcut: 'F7' },
     { id: 'bank-rec' as NavTab, label: 'Bank Reconciliation', icon: Building2, shortcut: 'F8' },
@@ -74,25 +74,25 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onSelectTab, lang }
 
       {/* Mobile Bottom Navigation Bar for Android Screens */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-surface border-t border-slate-200 z-30 flex items-center justify-around py-1.5 px-2 shadow-lg no-print">
-        {items.slice(0, 4).map((item) => {
+        {items.slice(0, 5).map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
             <button
               key={item.id}
               onClick={() => onSelectTab(item.id)}
-              className={`flex flex-col items-center py-1 px-3 rounded-lg text-xs font-semibold ${
+              className={`flex flex-col items-center py-1 px-1.5 rounded-lg text-xs font-semibold ${
                 isActive ? 'text-blue-600' : 'text-slate-500'
               }`}
             >
               <Icon className="w-5 h-5 mb-0.5" />
-              <span className="text-[11px] truncate max-w-[70px]">{item.label}</span>
+              <span className="text-[11px] truncate max-w-[70px]">{item.id === 'settings' ? t.settingsShort : item.label}</span>
             </button>
           );
         })}
         <button
           onClick={() => onSelectTab('financial-chat')}
-          className={`flex flex-col items-center py-1 px-3 rounded-lg text-xs font-semibold ${
+          className={`flex flex-col items-center py-1 px-1.5 rounded-lg text-xs font-semibold ${
             activeTab === 'financial-chat' ? 'text-blue-600' : 'text-slate-500'
           }`}
         >

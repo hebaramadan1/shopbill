@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building2, Upload, CheckCircle2, AlertCircle, RefreshCw, ArrowUpRight, ArrowDownLeft, FileCheck } from 'lucide-react';
+import { Building2, CheckCircle2, AlertCircle, RefreshCw, ArrowUpRight, ArrowDownLeft, FileCheck } from 'lucide-react';
 
 interface BankTransaction {
   id: string;
@@ -12,7 +12,6 @@ interface BankTransaction {
 }
 
 export const BankReconciliationPage: React.FC = () => {
-  const [fileUploaded, setFileUploaded] = useState<boolean>(true);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
   // Sample Data for HDFC / ICICI Bank Statement

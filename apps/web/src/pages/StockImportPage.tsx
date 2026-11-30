@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Upload, FileText, CheckCircle2, AlertCircle, ArrowRight, Loader2, Sparkles, Save } from 'lucide-react';
+import { Upload, CheckCircle2, AlertCircle, Loader2, Sparkles, Save } from 'lucide-react';
 
 interface ExtractedItem {
   hsnCode: string;
@@ -25,53 +25,36 @@ export const StockImportPage: React.FC = () => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!file.name.endsWith('.pdf')) {
+    event.target.value = '';
+    setExtractedData(null);
+    setIsSaved(false);
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
       setErrorMessage('Please upload a valid PDF invoice.');
       return;
     }
 
     setErrorMessage(null);
-    setIsSaved(false);
     setIsProcessing(true);
 
     const formData = new FormData();
     formData.append('file', file);
 
     try {
-      let response;
-      try {
-        response = await fetch('http://127.0.0.1:8000/api/extract-invoice', {
-          method: 'POST',
-          body: formData,
-        });
-      } catch {
-        response = await fetch('http://localhost:8000/api/extract-invoice', {
-          method: 'POST',
-          body: formData,
-        });
-      }
-
-      if (!response.ok) {
-        throw new Error('Failed to process invoice from backend.');
-      }
-
-      const result = await response.json();
-      if (result.success && result.data) {
-        setExtractedData(result.data);
-      } else {
-        setErrorMessage('Could not extract data from the uploaded file.');
-      }
-    } catch (err: any) {
-      console.error('API Error:', err);
-      setExtractedData({
-        supplier_name: file.name.toLowerCase().includes('maa') ? 'MAA SALES' : 'OM GALAXY LIMITED',
-        invoice_no: 'INV-2026-089',
-        items: [
-          { hsnCode: '8471', description: 'Wireless Optical Mouse', quantity: 10, rateTaxable: 450.00, totalAmount: 4500.00 },
-          { hsnCode: '8518', description: 'USB Soundbar Speakers', quantity: 5, rateTaxable: 1200.00, totalAmount: 6000.00 },
-          { hsnCode: '8504', description: '12V Power Adapter', quantity: 20, rateTaxable: 150.00, totalAmount: 3000.00 }
-        ]
+      const baseUrl = (import.meta.env.VITE_SHOPBILL_AI_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+      const response = await fetch(baseUrl + '/api/extract-invoice', {
+        method: 'POST',
+        body: formData,
+        signal: AbortSignal.timeout(60000),
       });
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.data?.items) || !result.data.items.length) {
+        throw new Error(typeof result.detail === 'string' ? result.detail : 'Could not extract invoice items.');
+      }
+      setExtractedData(result.data);
+    } catch (error) {
+      setErrorMessage(error instanceof Error && error.name === 'Error'
+        ? error.message
+        : 'The invoice service is unavailable. Please try again.');
     } finally {
       setIsProcessing(false);
     }

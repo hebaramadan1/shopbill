@@ -5,7 +5,7 @@ from typing import Dict, Any
 def parse_invoice_pdf(pdf_path: str) -> Dict[str, Any]:
     extracted_data = {
         "supplier_name": "GENERAL VENDOR",
-        "invoice_no": "GENERAL-INV",
+        "invoice_no": "",
         "items": []
     }
     
@@ -67,18 +67,19 @@ def parse_invoice_pdf(pdf_path: str) -> Dict[str, Any]:
                                                 pass
                                     
                                     # تعيين الكمية (غالباً الرقم الأول أو الثاني الصغير) والسعر والإجمالي بدقة
-                                    qty = 1.0
+                                    qty = None
                                     rate = 0.0
                                     total = 0.0
                                     
                                     for num in numeric_values:
-                                        if num < 100 and qty == 1.0: # افتراض أن الكميات غالباً أقل من 100
+                                        if num < 100 and qty is None: # افتراض أن الكميات غالباً أقل من 100
                                             qty = num
                                         elif rate == 0.0:
                                             rate = num
                                         else:
                                             total = num
                                             
+                                    qty = qty or 1.0
                                     if rate == 0.0 and total > 0 and qty > 0:
                                         rate = total / qty
                                     elif total == 0.0:
@@ -89,7 +90,7 @@ def parse_invoice_pdf(pdf_path: str) -> Dict[str, Any]:
                                         "hsnCode": "GENERAL",
                                         "description": desc[:60],
                                         "quantity": qty if qty > 0 else 1.0,
-                                        "rateTaxable": rate if rate > 0 else 10.0,
+                                        "rateTaxable": rate,
                                         "totalAmount": total if total > 0 else (qty * rate)
                                     }
                                     
@@ -105,31 +106,18 @@ def parse_invoice_pdf(pdf_path: str) -> Dict[str, Any]:
             if lines:
                 extracted_data["supplier_name"] = lines[0][:40]
                 
-            inv_match = re.search(r'(?:Invoice|Inv|Bill)\s*(?:No|Number|#)?[.:\s]*([A-Za-z0-9/-]+)', full_text, re.IGNORECASE)
+            inv_match = re.search(
+                r"\b(?:Invoice|Inv|Bill)\s*(?:No\b\.?|Number\b|#)?[.:#\s]*"
+                r"((?=[A-Za-z0-9/.-]*\d)[A-Za-z0-9]+(?:[./-][A-Za-z0-9]+)*)",
+                full_text,
+                re.IGNORECASE,
+            )
             if inv_match:
                 extracted_data["invoice_no"] = inv_match.group(1)
-            
-            # ضمان عدم ترك القائمة فارغة
-            if not extracted_data["items"]:
-                extracted_data["items"].append({
-                    "hsnCode": "AUTO-01",
-                    "description": "Standard Invoice Item",
-                    "quantity": 1.0,
-                    "rateTaxable": 100.0,
-                    "totalAmount": 100.0
-                })
 
-    except Exception as e:
-        print(f"Parser Error: {str(e)}")
-        if not extracted_data["items"]:
-            extracted_data["items"].append({
-                "hsnCode": "FALLBACK",
-                "description": "General Item",
-                "quantity": 1.0,
-                "rateTaxable": 50.0,
-                "totalAmount": 50.0
-            })
-        
+    except (OSError, ValueError, pdfplumber.utils.exceptions.PdfminerException) as error:
+        raise ValueError("Could not read invoice PDF") from error
+
     return extracted_data
 
 if __name__ == "__main__":

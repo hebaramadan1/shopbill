@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileSpreadsheet, Download, Filter, ArrowUpRight, ArrowDownLeft, Calculator, FileJson } from 'lucide-react';
+import { Download, Filter, ArrowUpRight, ArrowDownLeft, Calculator, FileJson } from 'lucide-react';
 
 interface GstTransaction {
   id: string;

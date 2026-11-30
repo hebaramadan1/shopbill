@@ -196,16 +196,19 @@ export function createPrintModel(params: {
     upiQrPayload = `upi://pay?pa=${shop.upi_id}&pn=${shopNameEnc}&am=${amountRupees}&cu=INR&tn=${invoiceNumber}`;
   }
 
-  const dateStr =
-    typeof issueDate === 'string'
-      ? issueDate
-      : issueDate.toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        });
+  let dateStr = typeof issueDate === 'string' ? issueDate : '';
+  const date = issueDate instanceof Date || /^\d{4}-\d{2}-\d{2}T/.test(dateStr)
+    ? new Date(issueDate instanceof Date ? issueDate.getTime() : issueDate)
+    : undefined;
+  if (date && !Number.isNaN(date.getTime())) {
+    const day = date.toLocaleDateString('en-IN', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+    });
+    const time = date.toLocaleTimeString('en-IN', {
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+    dateStr = day + ' ' + time;
+  }
 
   return {
     shop,
